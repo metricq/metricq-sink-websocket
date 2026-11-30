@@ -8,18 +8,13 @@ import click_completion  # type: ignore
 import click_log  # type: ignore
 from aiohttp import web
 from metricq import get_logger
+from metricq.cli import command
 
 from .routes import setup_routes
 from .sink import Sink
 from .version import version as client_version
 
 logger = get_logger()
-
-click_log.basic_config(logger)
-logger.setLevel("INFO")
-logger.handlers[0].formatter = logging.Formatter(
-    fmt="%(asctime)s [%(levelname)-8s] [%(name)-20s] %(message)s"
-)
 
 click_completion.init()
 
@@ -78,14 +73,21 @@ def create_app(token: str, url: str, port: int) -> web.Application:
     return app
 
 
-@click.command()
-@click.argument("url", default="amqp://localhost/")
-@click.option("--token", default="metricq-sink-websocket")
-@click.option("--host", default="0.0.0.0")
-@click.option("--port", type=int, default=3000)
-@click.version_option(client_version)
-@click_log.simple_verbosity_option(logger)  # type: ignore
-def runserver_cmd(url: str, token: str, host: str, port: int) -> None:
+@command(default_token="metricq-sink-websocket", client_version=client_version)
+@click.option("--host", default="0.0.0.0", show_default=True)
+@click.option("--port", type=int, default=3000, show_default=True)
+def runserver_cmd(server: str, token: str, host: str, port: int) -> None:
+    # metricq.cli.command installs its own console handler on the metricq logger
+    # when the decorator is applied, so we can only override its format here.
+    # Leave other handlers alone, e.g., the one added by --syslog.
+    for handler in logger.handlers:
+        if isinstance(handler, click_log.ClickHandler):
+            handler.setFormatter(
+                logging.Formatter(
+                    fmt="%(asctime)s [%(levelname)-8s] [%(name)-20s] %(message)s"
+                )
+            )
+
     try:
         import uvloop  # type: ignore
 
@@ -94,5 +96,5 @@ def runserver_cmd(url: str, token: str, host: str, port: int) -> None:
     except ImportError:
         logger.debug("using default event loop")
 
-    app = create_app(token, url, port)
+    app = create_app(token, server, port)
     web.run_app(app, host=host, port=port)
