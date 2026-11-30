@@ -1,11 +1,9 @@
 import asyncio
-import logging
 import sys
 
 import aiohttp_cors  # type: ignore
 import click
 import click_completion  # type: ignore
-import click_log  # type: ignore
 from aiohttp import web
 from metricq import get_logger
 from metricq.cli import command
@@ -77,17 +75,6 @@ def create_app(token: str, url: str, port: int) -> web.Application:
 @click.option("--host", default="0.0.0.0", show_default=True)
 @click.option("--port", type=int, default=3000, show_default=True)
 def runserver_cmd(server: str, token: str, host: str, port: int) -> None:
-    # metricq.cli.command installs its own console handler on the metricq logger
-    # when the decorator is applied, so we can only override its format here.
-    # Leave other handlers alone, e.g., the one added by --syslog.
-    for handler in logger.handlers:
-        if isinstance(handler, click_log.ClickHandler):
-            handler.setFormatter(
-                logging.Formatter(
-                    fmt="%(asctime)s [%(levelname)-8s] [%(name)-20s] %(message)s"
-                )
-            )
-
     try:
         import uvloop  # type: ignore
 
