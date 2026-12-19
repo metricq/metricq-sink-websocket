@@ -148,14 +148,23 @@ class Sink(metricq.DurableSink):
     ) -> dict[Metric, JsonDict | None]:
         async with self._subscribe_lock:
             subscribe_metrics = set()
+            touched_metrics = []
             for metric in metrics:
+                touched_metrics.append(metric)
                 if not self._subscriptions[metric]:
                     subscribe_metrics.add(metric)
                 self._subscriptions[metric].add(ws)
-            if subscribe_metrics:
-                response = await self.subscribe(list(subscribe_metrics), metadata=True)
-                for metric, metadata in response["metrics"].items():
-                    self._metadata[self._internal_to_primary(metric)] = metadata
+            try:
+                if subscribe_metrics:
+                    response = await self.subscribe(list(subscribe_metrics), metadata=True)
+                    for metric, metadata in response["metrics"].items():
+                        self._metadata[self._internal_to_primary(metric)] = metadata
+            except BaseException:
+                for metric in touched_metrics:
+                    self._subscriptions[metric].discard(ws)
+                    if not self._subscriptions[metric]:
+                        del self._subscriptions[metric]
+                raise
 
             return {
                 metric: self._metadata[metric] if metric in self._metadata else None
